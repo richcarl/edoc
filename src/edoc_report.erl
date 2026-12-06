@@ -32,65 +32,73 @@
 
 %% Avoid warning for local functions error/{1,2,3} clashing with autoimported BIF.
 -compile({no_auto_import, [error/1, error/2, error/3]}).
--export([error/1,
-	 error/2,
-	 error/3,
+-export([error/3,
 	 report/2,
 	 report/3,
 	 report/4,
-	 warning/1,
 	 warning/2,
 	 warning/3,
 	 warning/4]).
 
 -include("edoc.hrl").
 
+-type line() :: non_neg_integer().
+-type column() :: pos_integer().
+-type pos() :: line() | {line(), column()}.
+-type part() :: module | footer |  header | {atom(), arity()}.
+-type where() :: file:filename() | {file:filename(), part()}.
 
-error(What) ->
-    error([], What).
+-doc """
+Prints a report to standard output. `What` can be either a plain string
+as in report/3, or a tuple `{Format, Args}`.
+""".
+-spec error(pos(), where(), string() | {string(), [term()]}) -> ok.
+error(Pos, Where, What) when is_list(What) ->
+    report(Pos, Where, What, []);
+error(Pos, Where, {Format, Args}) when is_list(Format) ->
+    report(Pos, Where, Format, Args).
 
-error(Where, What) ->
-    error(0, Where, What).
+-spec warning(string(), [term()]) -> ok.
+warning(Format, Args) ->
+    warning("", Format, Args).
 
-error(Line, Where, S) when is_list(S) ->
-    report(Line, Where, S, []);
-error(Line, Where, {S, D}) when is_list(S) ->
-    report(Line, Where, S, D).
+-spec warning(where(), string(), [term()]) -> ok.
+warning(Where, Format, Args) ->
+    warning(0, Where, Format, Args).
 
-warning(S) ->
-    warning(S, []).
+-doc "Prints a report prefixed with `Warning:` to standard output.".
+-spec warning(pos(), where(), string(), [term()]) -> ok.
+warning(Pos, Where, Format, Args) ->
+    report(Pos, Where, "Warning: " ++ Format, Args).
 
-warning(S, Vs) ->
-    warning([], S, Vs).
+-spec report(string(), [term()]) -> ok.
+report(Format, Args) ->
+    report("", Format, Args).
 
-warning(Where, S, Vs) ->
-    warning(0, Where, S, Vs).
+-spec report(where(), string(), [term()]) -> ok.
+report(Where, Format, Args) ->
+    report(0, Where, Format, Args).
 
-warning(L, Where, S, Vs) ->
-    report(L, Where, "Warning: " ++ S, Vs).
-
-report(S, Vs) ->
-    report([], S, Vs).
-
-report(Where, S, Vs) ->
-    report(0, Where, S, Vs).
-
-report(L, Where, S, Vs) ->
-    Message = io_lib:fwrite(S, Vs),
-    io:put_chars([where(Where, L), Message, where_extra(Where)]),
+-doc "Prints a report to standard output.".
+-spec report(pos(), where(), string(), [term()]) -> ok.
+report(Pos, Where, Format, Args) ->
+    Message = io_lib:fwrite(Format, Args),
+    io:put_chars([where_to_string(Where, Pos), Message, where_extra(Where)]),
     io:nl().
 
-where({File, _}, L) when is_list(File) ->
-    where(File, L);
-where([], _) ->
+-spec where_to_string(where(), pos()) -> unicode:chardata().
+where_to_string({File, _Extra}, Pos) ->
+    where_to_string(File, Pos);
+where_to_string("", _) ->
     io_lib:fwrite("~ts: ", [?APPLICATION]);
-where(File, L) when is_integer(L), L > 0 ->
-    io_lib:fwrite("~ts:~w: ", [File, L]);
-where(File, {L, C}) when is_integer(C), C >= 0, is_integer(L), L > 0 ->
-    io_lib:fwrite("~ts:~w:~w: ", [File, L, C]);
-where(File, _) ->
+where_to_string(File, Line) when is_integer(Line), Line > 0 ->
+    io_lib:fwrite("~ts:~w: ", [File, Line]);
+where_to_string(File, {Line, Column}) when is_integer(Column), Column >= 0, is_integer(Line), Line > 0 ->
+    io_lib:fwrite("~ts:~w:~w: ", [File, Line, Column]);
+where_to_string(File, _) ->
     io_lib:fwrite("~ts: ", [File]).
 
+-spec where_extra(where()) -> unicode:chardata().
 where_extra({_, module}) ->
     ", in module header";
 where_extra({_, footer}) ->
